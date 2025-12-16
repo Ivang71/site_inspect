@@ -2,11 +2,7 @@ const { chromium } = require('playwright');
 const s = (v) => {
   const seen = new WeakSet();
   const walk = (val) => {
-    if (val === null || typeof val !== 'object') {
-      if (typeof val === 'bigint') return val.toString();
-      if (val instanceof Error) return { name: val.name, message: val.message, stack: val.stack };
-      return val;
-    }
+    if (val === null || typeof val !== 'object') return typeof val === 'bigint' ? val.toString() : val;
     if (seen.has(val)) return '[Circular]';
     seen.add(val);
     if (Array.isArray(val)) return val.map(walk);
@@ -21,7 +17,10 @@ const s = (v) => {
     return String(v);
   }
 };
-// cineby.gd
+
+const log = (tag, obj) => console.log(tag, s(obj));
+const consoleArgs = (msg) => Promise.all(msg.args().map((a) => a.jsonValue().catch(() => a.toString())));
+
 (async () => {
   const args = [
     '--auto-open-devtools-for-tabs',
@@ -72,17 +71,17 @@ const s = (v) => {
   await session.send('Network.enable');
   await session.send('Log.enable');
   session.on('Network.requestWillBeSent', (e) => {
-    if (e.type === 'Document') console.log('[cdp-doc]', s({ url: e.request.url, initiator: e.initiator }));
+    if (e.type === 'Document') log('[cdp-doc]', { url: e.request.url, initiator: e.initiator });
   });
   session.on('Runtime.consoleAPICalled', (e) => {
-    console.log('[cdp-console]', s({ type: e.type, args: e.args?.map((a) => a.value ?? a.description), stack: e.stackTrace }));
+    log('[cdp-console]', { type: e.type, args: e.args?.map((a) => a.value ?? a.description), stack: e.stackTrace });
   });
   session.on('Runtime.exceptionThrown', (e) => {
-    console.log('[cdp-exception]', s({ text: e.exceptionDetails?.text, url: e.exceptionDetails?.url, stack: e.exceptionDetails?.stackTrace }));
+    log('[cdp-exception]', { text: e.exceptionDetails?.text, url: e.exceptionDetails?.url, stack: e.exceptionDetails?.stackTrace });
   });
   let lastGoodUrl = 'https://cineby.gd';
   session.on('Page.frameRequestedNavigation', async (e) => {
-    console.log('[cdp-frameRequestedNav]', s({ frameId: e.frameId, reason: e.reason, url: e.url }));
+    log('[cdp-frameRequestedNav]', { frameId: e.frameId, reason: e.reason, url: e.url });
     if (e.url === 'about:blank' && e.reason === 'scriptInitiated') {
       console.log('[stealth] BLOCKING navigation to about:blank, restoring:', lastGoodUrl);
       try {
@@ -94,46 +93,29 @@ const s = (v) => {
     }
   });
   session.on('Page.frameDetached', (e) => {
-    console.log('[cdp-frameDetached]', s({ frameId: e.frameId, reason: e.reason }));
+    log('[cdp-frameDetached]', { frameId: e.frameId, reason: e.reason });
   });
   page.on('framenavigated', (f) => {
     if (f === page.mainFrame()) {
-      console.log('[nav]', s({ url: f.url() }));
+      log('[nav]', { url: f.url() });
       if (!f.url().includes('about:blank')) {
         lastGoodUrl = f.url();
       }
     }
   });
-  page.on('close', () => console.log('[page]', s({ event: 'closed' })));
-  page.on('pageerror', (err) => console.log('[pageerror]', s({ message: err.message, stack: err.stack })));
+  page.on('close', () => log('[page]', { event: 'closed' }));
+  page.on('pageerror', (err) => log('[pageerror]', { message: err.message, stack: err.stack }));
   page.on('worker', (worker) => {
-    console.log('[worker]', s({ url: worker.url() }));
+    log('[worker]', { url: worker.url() });
     worker.on('console', async (msg) => {
-      const args = await Promise.all(
-        msg.args().map((a) =>
-          a
-            .jsonValue()
-            .then((v) => v)
-            .catch(() => a.toString())
-        )
-      );
-      console.log('[worker-console]', s({ type: msg.type(), text: msg.text(), args }));
+      const args = await consoleArgs(msg);
+      log('[worker-console]', { type: msg.type(), text: msg.text(), args });
     });
-    worker.on('close', () => console.log('[worker]', s({ url: worker.url(), event: 'closed' })));
+    worker.on('close', () => log('[worker]', { url: worker.url(), event: 'closed' }));
   });
   context.on('serviceworker', (worker) => {
-    console.log('[serviceworker]', s({ url: worker.url() }));
-    worker.on('close', () => console.log('[serviceworker]', s({ url: worker.url(), event: 'closed' })));
-  });
-  page.on('console', async (msg) => {
-    const args = await Promise.all(
-      msg.args().map((a) =>
-        a
-          .jsonValue()
-          .then((v) => v)
-          .catch(() => a.toString())
-      )
-    );
+    log('[serviceworker]', { url: worker.url() });
+    worker.on('close', () => log('[serviceworker]', { url: worker.url(), event: 'closed' }));
   });
 
   await context.addInitScript(() => {
@@ -294,13 +276,10 @@ const s = (v) => {
       );
     } catch {}
 
-    // Disable DevTool detection entirely by preventing the detection from running
     try {
-      // Aggressive approach: prevent any setInterval from running detection
       const origSetInterval = window.setInterval;
       window.setInterval = function(callback, delay, ...args) {
         const callbackStr = callback?.toString() || '';
-        // Block any interval that looks like devtool detection
         if (callbackStr.includes('DEVTOOL') ||
             callbackStr.includes('devtool') ||
             callbackStr.includes('disable-devtool') ||
@@ -312,7 +291,6 @@ const s = (v) => {
         return origSetInterval.call(this, callback, delay, ...args);
       };
 
-      // Also block setTimeout for similar detection
       const origSetTimeout = window.setTimeout;
       window.setTimeout = function(callback, delay, ...args) {
         const callbackStr = callback?.toString() || '';
@@ -327,10 +305,8 @@ const s = (v) => {
         return origSetTimeout.call(this, callback, delay, ...args);
       };
 
-      // Pin performance.now to 0 (bypasses timing-based checks)
       performance.now = () => 0;
 
-      // Override Blob to inject patches into worker scripts
       const window_Blob = window.Blob;
       window.Blob = class BlobOverride {
         constructor([script]) {
@@ -339,7 +315,6 @@ const s = (v) => {
         }
       };
 
-      // Block console.warn that shows the devtool message
       const origWarn = console.warn;
       console.warn = function(...args) {
         const msg = args.join(' ');
@@ -350,7 +325,6 @@ const s = (v) => {
         return origWarn.apply(this, args);
       };
 
-      // Prevent location changes
       const origLocation = window.location;
       window.location = new Proxy(origLocation, {
         set(target, prop, value) {

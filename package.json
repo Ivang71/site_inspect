@@ -1,6 +1,6 @@
 {
   "scripts": {
-    "dev": "node scripts/stealth-devtools.js"
+    "dev": "node scripts/app.js"
   },
   "dependencies": {
     "playwright": "^1.57.0"
