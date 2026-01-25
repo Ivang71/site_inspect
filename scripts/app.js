@@ -67,8 +67,6 @@ const consoleArgs = (msg) => Promise.all(msg.args().map((a) => a.jsonValue().cat
   await session.send('Page.enable');
   await session.send('Network.enable');
   await session.send('Log.enable');
-  await session.send('Debugger.enable');
-  await session.send('Debugger.setSkipAllPauses', { skip: true });
 
   session.on('Network.requestWillBeSent', (e) => {
     if (e.type === 'Document') log('[cdp-doc]', { url: e.request.url, initiator: e.initiator });
