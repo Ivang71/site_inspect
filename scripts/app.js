@@ -1,3 +1,5 @@
+const url = "https://www.cineby.gd/";
+
 const { chromium } = require('playwright');
 const s = (v) => {
   const seen = new WeakSet();
@@ -80,7 +82,7 @@ const consoleArgs = (msg) => Promise.all(msg.args().map((a) => a.jsonValue().cat
     log('[cdp-exception]', { text: e.exceptionDetails?.text, url: e.exceptionDetails?.url, stack: e.exceptionDetails?.stackTrace });
   });
 
-  let lastGoodUrl = 'https://www.1shows.nl';
+  let lastGoodUrl = url;
   session.on('Page.frameRequestedNavigation', async (e) => {
     log('[cdp-frameRequestedNav]', { frameId: e.frameId, reason: e.reason, url: e.url });
     const isMeme = e.url.includes('youtube.com/watch?v=jy4qYmf3TxA');
@@ -113,10 +115,24 @@ const consoleArgs = (msg) => Promise.all(msg.args().map((a) => a.jsonValue().cat
     };
 
     // Stealth basics
+    const define = (obj, key, descriptor) => {
+      try { Object.defineProperty(obj, key, descriptor); } catch {}
+    };
+    const spoofedSize = () => ({
+      width: Math.max(1024, innerWidth + 16),
+      height: Math.max(768, innerHeight + 92)
+    });
+
     try { Object.defineProperty(navigator, 'webdriver', { get: () => undefined, configurable: true }); } catch {}
     try {
-      Object.defineProperty(window, 'outerWidth', { get: () => innerWidth, configurable: true });
-      Object.defineProperty(window, 'outerHeight', { get: () => innerHeight, configurable: true });
+      define(window, 'outerWidth', { get: () => spoofedSize().width, configurable: true });
+      define(window, 'outerHeight', { get: () => spoofedSize().height, configurable: true });
+      define(window, 'screenX', { get: () => 0, configurable: true });
+      define(window, 'screenY', { get: () => 0, configurable: true });
+      define(screen, 'width', { get: () => spoofedSize().width - 16, configurable: true });
+      define(screen, 'height', { get: () => spoofedSize().height - 92, configurable: true });
+      define(screen, 'availWidth', { get: () => spoofedSize().width - 20, configurable: true });
+      define(screen, 'availHeight', { get: () => spoofedSize().height - 108, configurable: true });
     } catch {}
 
     // Disable devtool detection
@@ -148,8 +164,32 @@ const consoleArgs = (msg) => Promise.all(msg.args().map((a) => a.jsonValue().cat
       return orig.call(this, fn, t, ...args);
     };
 
+    const safeStringify = (arg) => {
+      if (arg && typeof arg === 'object') {
+        try { return JSON.parse(JSON.stringify(arg)); } catch {}
+      }
+      return arg;
+    };
+
+    const wrapConsoleMethod = (method) => {
+      const original = console[method];
+      const wrapped = function (...args) {
+        return original.apply(this, args.map(safeStringify));
+      };
+      wrapped.toString = () => origToString.call(original);
+      return wrapped;
+    };
+
+    ['log', 'debug', 'info', 'warn', 'error', 'table', 'clear'].forEach((method) => {
+      console[method] = wrapConsoleMethod(method);
+    });
+
     window.setInterval = wrapTimer(window.setInterval);
     window.setTimeout = wrapTimer(window.setTimeout);
+
+    ['Firebug', 'callPhantom', '__fxdriver_evaluate', '__webdriver_evaluate', '__webdriver_script_fn', '__webdriver_unwrapped', '__selenium_evaluate', '__selenium_unwrapped', '_phantom', '_Selenium_IDE_Recorder', '_selenium', 'domAutomation', 'domAutomationController'].forEach((name) => {
+      define(window, name, { get: () => undefined, configurable: true });
+    });
 
     // Patch history and location methods safely
     const wrapNav = (obj, prop, label) => {
@@ -247,6 +287,6 @@ const consoleArgs = (msg) => Promise.all(msg.args().map((a) => a.jsonValue().cat
   });
 
   await context.setExtraHTTPHeaders({ 'Accept-Language': 'en-US,en;q=0.9' });
-  await page.goto(process.env.PLAYWRIGHT_TARGET_URL || 'https://www.1shows.nl', { waitUntil: 'domcontentloaded' });
+  await page.goto(process.env.PLAYWRIGHT_TARGET_URL || url, { waitUntil: 'domcontentloaded' });
   console.log('DevTools launched; press Ctrl+C to exit');
 })();
