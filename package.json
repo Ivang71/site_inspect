@@ -1,8 +1,11 @@
 {
   "scripts": {
-    "dev": "node scripts/app.js"
+    "dev": "node scripts/app.js",
+    "playwright:install": "PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1 playwright install"
   },
   "dependencies": {
-    "playwright": "^1.57.0"
+    "playwright": "^1.57.0",
+    "playwright-extra": "^4.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2"
   }
 }

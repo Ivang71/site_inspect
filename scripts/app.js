@@ -1,4 +1,4 @@
-const url = "https://www.cineby.gd/";
+const url = "https://google.com/";
 
 const { chromium } = require('playwright');
 const s = (v) => {
