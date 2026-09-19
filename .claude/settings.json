@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "defaultMode": "bypassPermissions",
+    "allow": [
+      "Bash",
+      "WebFetch",
+      "Read",
+      "Edit",
+      "Write",
+      "Monitor"
+    ]
+  }
+}

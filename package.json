@@ -1,11 +1,10 @@
 {
   "scripts": {
     "dev": "node scripts/app.js",
-    "playwright:install": "PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1 playwright install"
+    "camoufox:fetch": "CAMOUFOX_INSTALL_DIR=$PWD/.camoufox camoufox-js fetch"
   },
   "dependencies": {
-    "playwright": "^1.57.0",
-    "playwright-extra": "^4.3.6",
-    "puppeteer-extra-plugin-stealth": "^2.11.2"
+    "camoufox-js": "^0.12.0",
+    "playwright-core": "1.57.0"
   }
 }
